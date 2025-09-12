@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { ILLMProvider, ChatMessage, LLMConfig, LLMResponse } from "./types";
+import type { ILLMProvider, ChatMessage, LLMConfig, LLMResponse, StreamCallback, StreamChunk } from "./types";
 
 export class AnthropicProvider implements ILLMProvider {
   readonly name = "anthropic";
@@ -129,5 +129,83 @@ export class AnthropicProvider implements ILLMProvider {
    */
   updateDefaultConfig(config: Partial<LLMConfig>): void {
     this.defaultConfig = { ...this.defaultConfig, ...config };
+  }
+
+  /**
+   * Generate streaming chat response with real-time token delivery
+   */
+  async generateStreamingChatResponse(
+    messages: ChatMessage[],
+    onChunk: StreamCallback,
+    config?: Partial<LLMConfig>
+  ): Promise<void> {
+    const finalConfig = { ...this.defaultConfig, ...config };
+
+    try {
+      // Convert messages format for Anthropic API
+      let systemMessage = "";
+      const conversationMessages: Anthropic.MessageParam[] = [];
+
+      for (const msg of messages) {
+        if (msg.role === "system") {
+          systemMessage += (systemMessage ? "\n\n" : "") + msg.content;
+        } else {
+          conversationMessages.push({
+            role: msg.role,
+            content: msg.content
+          });
+        }
+      }
+
+      const stream = await this.client.messages.create({
+        model: finalConfig.model,
+        system: systemMessage || undefined,
+        messages: conversationMessages,
+        temperature: finalConfig.temperature || 0.7,
+        max_tokens: finalConfig.maxTokens || 2000,
+        stream: true,
+      });
+
+      let accumulatedContent = "";
+      
+      for await (const chunk of stream) {
+        if (chunk.type === "content_block_delta" && chunk.delta.type === "text_delta") {
+          accumulatedContent += chunk.delta.text;
+          
+          const streamChunk: StreamChunk = {
+            content: accumulatedContent,
+            isComplete: false
+          };
+          
+          onChunk(streamChunk);
+        }
+        
+        // Check if stream is complete
+        if (chunk.type === "message_stop") {
+          const finalChunk: StreamChunk = {
+            content: accumulatedContent,
+            isComplete: true,
+            usage: chunk.message?.usage ? {
+              promptTokens: chunk.message.usage.input_tokens,
+              completionTokens: chunk.message.usage.output_tokens,
+              totalTokens: chunk.message.usage.input_tokens + chunk.message.usage.output_tokens,
+            } : undefined
+          };
+          
+          onChunk(finalChunk);
+          break;
+        }
+      }
+    } catch (error) {
+      console.error("Anthropic Streaming Error:", error);
+      throw new Error("Failed to generate streaming response. Please check your Anthropic API key and try again.");
+    }
+  }
+
+  /**
+   * Check if provider supports streaming
+   */
+  supportsStreaming(): boolean {
+    return true;
   }
 }

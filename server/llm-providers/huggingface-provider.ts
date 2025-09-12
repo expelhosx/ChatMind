@@ -1,4 +1,4 @@
-import type { ILLMProvider, ChatMessage, LLMConfig, LLMResponse } from "./types";
+import type { ILLMProvider, ChatMessage, LLMConfig, LLMResponse, StreamCallback, StreamChunk } from "./types";
 
 export class HuggingFaceProvider implements ILLMProvider {
   readonly name = "huggingface";
@@ -210,6 +210,155 @@ ${firstMessage}<|eot_id|><|start_header_id|>assistant<|end_header_id|>
       "microsoft/DialoGPT-large", // Dialog optimized
       "huggingface/CodeBERTa-small-v1", // Code-focused
     ];
+  }
+
+  /**
+   * Generate streaming chat response with real-time token delivery
+   */
+  async generateStreamingChatResponse(
+    messages: ChatMessage[],
+    onChunk: StreamCallback,
+    config?: Partial<LLMConfig>
+  ): Promise<void> {
+    const finalConfig = { ...this.defaultConfig, ...config };
+
+    try {
+      // Convert messages to appropriate format for the model
+      const formattedPrompt = this.formatMessagesForModel(messages, finalConfig.model);
+      
+      const response = await fetch(`${this.baseUrl}/${finalConfig.model}`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${this.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          inputs: formattedPrompt,
+          parameters: {
+            temperature: finalConfig.temperature,
+            max_new_tokens: finalConfig.maxTokens,
+            return_full_text: false,
+            do_sample: true,
+            top_p: 0.9,
+          },
+          options: {
+            wait_for_model: true,
+          },
+          stream: true, // Enable streaming
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`HuggingFace API Error (${response.status}):`, errorText);
+        
+        if (response.status === 503) {
+          throw new Error("Model is currently loading. Please try again in a few moments.");
+        }
+        if (response.status === 429) {
+          throw new Error("Rate limit exceeded. Please try again later.");
+        }
+        throw new Error(`HuggingFace API error: ${response.status}`);
+      }
+
+      // Handle streaming response  
+      const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error("No readable stream available");
+      }
+
+      const decoder = new TextDecoder();
+      let accumulatedContent = "";
+      let buffer = "";
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || ''; // Keep the last incomplete line
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              const data = line.slice(6).trim();
+              if (data === '[DONE]') {
+                const finalChunk: StreamChunk = {
+                  content: accumulatedContent,
+                  isComplete: true
+                };
+                onChunk(finalChunk);
+                return;
+              }
+
+              try {
+                const parsed = JSON.parse(data);
+                let newContent = "";
+                
+                // Handle different response formats from HuggingFace
+                if (parsed.generated_text) {
+                  newContent = parsed.generated_text;
+                } else if (parsed.token?.text) {
+                  newContent = parsed.token.text;
+                } else if (typeof parsed === 'string') {
+                  newContent = parsed;
+                }
+                
+                if (newContent && newContent !== accumulatedContent) {
+                  accumulatedContent = newContent;
+                  
+                  const streamChunk: StreamChunk = {
+                    content: accumulatedContent,
+                    isComplete: false
+                  };
+                  
+                  onChunk(streamChunk);
+                }
+              } catch (e) {
+                // Try parsing the line directly as generated text
+                if (line.trim() && !line.includes('data:')) {
+                  accumulatedContent += line;
+                  
+                  const streamChunk: StreamChunk = {
+                    content: accumulatedContent,
+                    isComplete: false
+                  };
+                  
+                  onChunk(streamChunk);
+                }
+              }
+            }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      
+      // Send final chunk if we haven't already
+      if (accumulatedContent) {
+        const finalChunk: StreamChunk = {
+          content: accumulatedContent,
+          isComplete: true
+        };
+        onChunk(finalChunk);
+      }
+    } catch (error: any) {
+      console.error("HuggingFace Streaming Error:", error);
+      
+      if (error.message.includes("Rate limit") || error.message.includes("loading")) {
+        throw error;
+      }
+      
+      throw new Error("Failed to generate streaming response. Please check your HuggingFace API key and try again.");
+    }
+  }
+
+  /**
+   * Check if provider supports streaming
+   */
+  supportsStreaming(): boolean {
+    return true;
   }
 
   /**

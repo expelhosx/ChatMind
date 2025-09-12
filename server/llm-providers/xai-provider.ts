@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import type { ILLMProvider, ChatMessage, LLMConfig, LLMResponse } from "./types";
+import type { ILLMProvider, ChatMessage, LLMConfig, LLMResponse, StreamCallback, StreamChunk } from "./types";
 
 export class XAIProvider implements ILLMProvider {
   readonly name = "xai";
@@ -121,5 +121,72 @@ export class XAIProvider implements ILLMProvider {
    */
   updateDefaultConfig(config: Partial<LLMConfig>): void {
     this.defaultConfig = { ...this.defaultConfig, ...config };
+  }
+
+  /**
+   * Generate streaming chat response with real-time token delivery
+   */
+  async generateStreamingChatResponse(
+    messages: ChatMessage[],
+    onChunk: StreamCallback,
+    config?: Partial<LLMConfig>
+  ): Promise<void> {
+    const finalConfig = { ...this.defaultConfig, ...config };
+
+    try {
+      const stream = await this.client.chat.completions.create({
+        model: finalConfig.model,
+        messages: messages.map(msg => ({
+          role: msg.role,
+          content: msg.content
+        })),
+        temperature: finalConfig.temperature,
+        max_tokens: finalConfig.maxTokens,
+        stream: true,
+      });
+
+      let accumulatedContent = "";
+      
+      for await (const chunk of stream) {
+        const delta = chunk.choices[0]?.delta;
+        
+        if (delta?.content) {
+          accumulatedContent += delta.content;
+          
+          const streamChunk: StreamChunk = {
+            content: accumulatedContent,
+            isComplete: false
+          };
+          
+          onChunk(streamChunk);
+        }
+        
+        // Check if stream is complete
+        if (chunk.choices[0]?.finish_reason) {
+          const finalChunk: StreamChunk = {
+            content: accumulatedContent,
+            isComplete: true,
+            usage: chunk.usage ? {
+              promptTokens: chunk.usage.prompt_tokens,
+              completionTokens: chunk.usage.completion_tokens,
+              totalTokens: chunk.usage.total_tokens,
+            } : undefined
+          };
+          
+          onChunk(finalChunk);
+          break;
+        }
+      }
+    } catch (error) {
+      console.error("xAI Streaming Error:", error);
+      throw new Error("Failed to generate streaming response. Please check your xAI API key and try again.");
+    }
+  }
+
+  /**
+   * Check if provider supports streaming
+   */
+  supportsStreaming(): boolean {
+    return true;
   }
 }

@@ -1,4 +1,4 @@
-import type { ILLMProvider, ChatMessage, LLMConfig, LLMResponse } from "./types";
+import type { ILLMProvider, ChatMessage, LLMConfig, LLMResponse, StreamCallback, StreamChunk } from "./types";
 
 // Extended interface for Perplexity-specific response data
 interface PerplexityResponse extends LLMResponse {
@@ -240,5 +240,141 @@ export class PerplexityProvider implements ILLMProvider {
       "llama-3.1-sonar-large-128k-online", 
       "llama-3.1-sonar-huge-128k-online"
     ];
+  }
+
+  /**
+   * Generate streaming chat response with real-time token delivery
+   */
+  async generateStreamingChatResponse(
+    messages: ChatMessage[],
+    onChunk: StreamCallback,
+    config?: Partial<PerplexityConfig>
+  ): Promise<void> {
+    const finalConfig = { ...this.defaultConfig, ...config } as PerplexityConfig;
+
+    try {
+      // Validate and fix message alternation (user/assistant pattern)
+      const validatedMessages = this.validateMessageSequence(messages);
+
+      const requestBody = {
+        model: finalConfig.model,
+        messages: validatedMessages,
+        temperature: finalConfig.temperature,
+        max_tokens: finalConfig.maxTokens,
+        search_recency_filter: finalConfig.searchRecencyFilter,
+        return_images: finalConfig.returnImages,
+        return_related_questions: finalConfig.returnRelatedQuestions,
+        top_k: finalConfig.topK,
+        stream: true, // Enable streaming
+        presence_penalty: finalConfig.presencePenalty,
+        frequency_penalty: finalConfig.frequencyPenalty,
+        ...(finalConfig.searchDomainFilter && { search_domain_filter: finalConfig.searchDomainFilter }),
+      };
+
+      const response = await fetch("https://api.perplexity.ai/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${this.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Perplexity API Error (${response.status}): ${errorText}`);
+      }
+
+      // Handle streaming response
+      const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error("No readable stream available");
+      }
+
+      const decoder = new TextDecoder();
+      let accumulatedContent = "";
+      let buffer = "";
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || ''; // Keep the last incomplete line
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              const data = line.slice(6).trim();
+              if (data === '[DONE]') {
+                const finalChunk: StreamChunk = {
+                  content: accumulatedContent,
+                  isComplete: true
+                };
+                onChunk(finalChunk);
+                return;
+              }
+
+              try {
+                const parsed = JSON.parse(data);
+                const delta = parsed.choices?.[0]?.delta?.content;
+                
+                if (delta) {
+                  accumulatedContent += delta;
+                  
+                  const streamChunk: StreamChunk = {
+                    content: accumulatedContent,
+                    isComplete: false
+                  };
+                  
+                  onChunk(streamChunk);
+                }
+
+                // Check for completion
+                if (parsed.choices?.[0]?.finish_reason) {
+                  const finalChunk: StreamChunk = {
+                    content: accumulatedContent,
+                    isComplete: true,
+                    usage: parsed.usage ? {
+                      promptTokens: parsed.usage.prompt_tokens,
+                      completionTokens: parsed.usage.completion_tokens,
+                      totalTokens: parsed.usage.total_tokens,
+                    } : undefined
+                  };
+                  
+                  onChunk(finalChunk);
+                  return;
+                }
+              } catch (e) {
+                // Ignore JSON parse errors for individual chunks
+                continue;
+              }
+            }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      
+      // Send final chunk if we haven't already
+      if (accumulatedContent) {
+        const finalChunk: StreamChunk = {
+          content: accumulatedContent,
+          isComplete: true
+        };
+        onChunk(finalChunk);
+      }
+    } catch (error) {
+      console.error("Perplexity Streaming Error:", error);
+      throw new Error("Failed to generate streaming response. Please check your Perplexity API key and try again.");
+    }
+  }
+
+  /**
+   * Check if provider supports streaming
+   */
+  supportsStreaming(): boolean {
+    return true;
   }
 }

@@ -19,6 +19,18 @@ export interface LLMResponse {
   };
 }
 
+export interface StreamChunk {
+  content: string;
+  isComplete?: boolean;
+  usage?: {
+    promptTokens?: number;
+    completionTokens?: number;
+    totalTokens?: number;
+  };
+}
+
+export type StreamCallback = (chunk: StreamChunk) => void;
+
 export interface ILLMProvider {
   /**
    * The name of the provider (e.g., "openai", "anthropic", "gemini")
@@ -32,6 +44,15 @@ export interface ILLMProvider {
     messages: ChatMessage[],
     config?: Partial<LLMConfig>
   ): Promise<LLMResponse>;
+
+  /**
+   * Generate a streaming chat response with callback for each chunk
+   */
+  generateStreamingChatResponse(
+    messages: ChatMessage[],
+    onChunk: StreamCallback,
+    config?: Partial<LLMConfig>
+  ): Promise<void>;
 
   /**
    * Generate a short title for a conversation based on the first message
@@ -50,6 +71,11 @@ export interface ILLMProvider {
    * Get the default configuration for this provider
    */
   getDefaultConfig(): LLMConfig;
+
+  /**
+   * Check if the provider supports streaming
+   */
+  supportsStreaming(): boolean;
 }
 
 export interface LLMProviderRegistry {

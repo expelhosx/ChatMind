@@ -1,4 +1,4 @@
-import type { ILLMProvider, ChatMessage, LLMConfig, LLMResponse } from "./types";
+import type { ILLMProvider, ChatMessage, LLMConfig, LLMResponse, StreamCallback, StreamChunk } from "./types";
 
 interface OllamaModel {
   name: string;
@@ -374,5 +374,131 @@ export class OllamaProvider implements ILLMProvider {
       console.error(`Error installing Ollama model ${modelName}:`, error);
       return false;
     }
+  }
+
+  /**
+   * Generate streaming chat response with real-time token delivery
+   */
+  async generateStreamingChatResponse(
+    messages: ChatMessage[],
+    onChunk: StreamCallback,
+    config?: Partial<LLMConfig>
+  ): Promise<void> {
+    const finalConfig = { ...this.defaultConfig, ...config };
+
+    try {
+      await this.refreshAvailableModels();
+      const modelToUse = this.selectBestModel(finalConfig.model);
+      if (!modelToUse) {
+        throw new Error("No suitable Ollama models found. Please install a model using 'ollama pull llama3.1'");
+      }
+
+      const requestBody = {
+        model: modelToUse,
+        messages: messages.map(msg => ({
+          role: msg.role,
+          content: msg.content
+        })),
+        stream: true,
+        options: {
+          temperature: finalConfig.temperature,
+          num_predict: finalConfig.maxTokens,
+          top_p: 0.9,
+        }
+      };
+
+      const response = await fetch(`${this.baseUrl}/api/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Ollama API Error (${response.status}): ${errorText}`);
+      }
+
+      // Handle streaming response
+      const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error("No readable stream available");
+      }
+
+      const decoder = new TextDecoder();
+      let accumulatedContent = "";
+      let buffer = "";
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || ''; // Keep the last incomplete line
+
+          for (const line of lines) {
+            if (line.trim()) {
+              try {
+                const parsed = JSON.parse(line);
+                
+                if (parsed.message?.content) {
+                  accumulatedContent += parsed.message.content;
+                  
+                  const streamChunk: StreamChunk = {
+                    content: accumulatedContent,
+                    isComplete: false
+                  };
+                  
+                  onChunk(streamChunk);
+                }
+
+                // Check for completion
+                if (parsed.done) {
+                  const finalChunk: StreamChunk = {
+                    content: accumulatedContent,
+                    isComplete: true,
+                    usage: parsed.prompt_eval_count && parsed.eval_count ? {
+                      promptTokens: parsed.prompt_eval_count,
+                      completionTokens: parsed.eval_count,
+                      totalTokens: (parsed.prompt_eval_count || 0) + (parsed.eval_count || 0),
+                    } : undefined
+                  };
+                  
+                  onChunk(finalChunk);
+                  return;
+                }
+              } catch (e) {
+                // Ignore JSON parse errors for individual chunks
+                continue;
+              }
+            }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      
+      // Send final chunk if we haven't already
+      if (accumulatedContent) {
+        const finalChunk: StreamChunk = {
+          content: accumulatedContent,
+          isComplete: true
+        };
+        onChunk(finalChunk);
+      }
+    } catch (error) {
+      console.error("Ollama Streaming Error:", error);
+      throw new Error("Failed to generate streaming response. Please check if Ollama is running.");
+    }
+  }
+
+  /**
+   * Check if provider supports streaming
+   */
+  supportsStreaming(): boolean {
+    return true;
   }
 }
