@@ -4,11 +4,19 @@ import { storage } from "./storage";
 import { insertConversationSchema, insertMessageSchema } from "@shared/schema";
 import { generateChatResponse, generateConversationTitle, providerRegistry, initializeProviders } from "./llm-providers";
 import { OpenAIProvider } from "./llm-providers/openai-provider";
+import { AnthropicProvider } from "./llm-providers/anthropic-provider";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize LLM providers
   const openaiProvider = new OpenAIProvider();
   providerRegistry.register(openaiProvider);
+  
+  // Register Anthropic provider if API key is available
+  if (process.env.ANTHROPIC_API_KEY) {
+    const anthropicProvider = new AnthropicProvider();
+    providerRegistry.register(anthropicProvider);
+  }
+  
   await initializeProviders();
   
   // Get all conversations
