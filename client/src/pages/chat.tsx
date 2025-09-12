@@ -3,9 +3,11 @@ import { useParams, useLocation } from "wouter";
 import { ChatSidebar } from "@/components/chat/chat-sidebar";
 import { ChatMessages } from "@/components/chat/chat-messages";
 import { ChatInput } from "@/components/chat/chat-input";
+import { ProviderSelector } from "@/components/chat/provider-selector";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useProviderSelection } from "@/lib/provider-context";
 import type { Conversation, Message } from "@shared/schema";
 import { Menu, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +19,7 @@ export default function Chat() {
   const queryClient = useQueryClient();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const conversationId = params.conversationId;
+  const { selectedProvider, setSelectedProvider } = useProviderSelection();
 
   // Fetch conversations
   const { data: conversations = [], isLoading: conversationsLoading } = useQuery<Conversation[]>({
@@ -57,7 +60,8 @@ export default function Chat() {
         throw new Error("No conversation selected");
       }
       const response = await apiRequest("POST", `/api/conversations/${conversationId}/messages`, {
-        content
+        content,
+        provider: selectedProvider
       });
       return response.json();
     },
@@ -149,7 +153,26 @@ export default function Chat() {
             </Button>
             <h2 className="text-lg font-semibold text-foreground">ChatGPT</h2>
           </div>
+          
+          {/* Provider Selector - Center */}
+          <div className="hidden md:flex flex-1 justify-center max-w-sm">
+            <ProviderSelector
+              selectedProvider={selectedProvider}
+              onProviderChange={setSelectedProvider}
+              disabled={sendMessageMutation.isPending}
+            />
+          </div>
+          
           <div className="flex items-center gap-2">
+            {/* Mobile Provider Selector */}
+            <div className="md:hidden">
+              <ProviderSelector
+                selectedProvider={selectedProvider}
+                onProviderChange={setSelectedProvider}
+                disabled={sendMessageMutation.isPending}
+                className="w-[140px]"
+              />
+            </div>
             <Button
               variant="ghost"
               size="icon"

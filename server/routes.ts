@@ -79,7 +79,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/conversations/:id/messages", async (req, res) => {
     try {
       const { id } = req.params;
-      const { content } = req.body;
+      const { content, provider } = req.body;
 
       if (!content || typeof content !== "string") {
         return res.status(400).json({ error: "Message content is required" });
@@ -105,8 +105,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         content: msg.content
       }));
 
-      // Generate AI response
-      const response = await generateChatResponse(messageHistory);
+      // Generate AI response with optional provider
+      const response = await generateChatResponse(messageHistory, undefined, provider);
       const aiResponse = response.content;
 
       // Save AI message
@@ -119,7 +119,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Update conversation title if this is the first message
       if (existingMessages.length === 1) { // Only user message exists
         try {
-          const title = await generateConversationTitle(content);
+          const title = await generateConversationTitle(content, undefined, provider);
           await storage.updateConversation(id, { title });
         } catch (error) {
           console.error("Error generating title:", error);
@@ -168,6 +168,70 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error clearing conversations:", error);
       res.status(500).json({ error: "Failed to clear conversations" });
+    }
+  });
+
+  // Get available LLM providers
+  app.get("/api/providers", async (req, res) => {
+    try {
+      const providers = [];
+      const availableProviders = providerRegistry.listAvailable();
+      const readyProviders = await providerRegistry.listReady();
+      const defaultProvider = providerRegistry.getDefault().name;
+
+      for (const name of availableProviders) {
+        const provider = providerRegistry.get(name);
+        if (!provider) continue;
+
+        const config = provider.getDefaultConfig();
+        const isReady = readyProviders.includes(name);
+
+        let description = "";
+        let displayName = "";
+        
+        switch (name) {
+          case "openai":
+            displayName = "GPT-4";
+            description = "Conversação versátil";
+            break;
+          case "anthropic":
+            displayName = "Claude-3.5";
+            description = "Reasoning avançado";
+            break;
+          case "gemini":
+            displayName = "Gemini-1.5";
+            description = "Multimodal Google AI";
+            break;
+          case "xai":
+            displayName = "Grok-2";
+            description = "Tempo real (131K)";
+            break;
+          case "perplexity":
+            displayName = "Sonar";
+            description = "Pesquisa factual";
+            break;
+          default:
+            displayName = name.charAt(0).toUpperCase() + name.slice(1);
+            description = "AI Assistant";
+        }
+
+        providers.push({
+          name,
+          displayName,
+          description,
+          model: config.model,
+          isReady,
+          isDefault: name === defaultProvider
+        });
+      }
+
+      res.json({
+        providers,
+        defaultProvider
+      });
+    } catch (error) {
+      console.error("Error fetching providers:", error);
+      res.status(500).json({ error: "Failed to fetch providers" });
     }
   });
 
