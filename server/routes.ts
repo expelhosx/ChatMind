@@ -5,6 +5,7 @@ import { insertConversationSchema, insertMessageSchema } from "@shared/schema";
 import { generateChatResponse, generateConversationTitle, providerRegistry, initializeProviders } from "./llm-providers";
 import { OpenAIProvider } from "./llm-providers/openai-provider";
 import { AnthropicProvider } from "./llm-providers/anthropic-provider";
+import { GeminiProvider } from "./llm-providers/gemini-provider";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize LLM providers
@@ -15,6 +16,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   if (process.env.ANTHROPIC_API_KEY) {
     const anthropicProvider = new AnthropicProvider();
     providerRegistry.register(anthropicProvider);
+  }
+  
+  // Register Gemini provider if API key is available
+  if (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) {
+    const geminiProvider = new GeminiProvider();
+    providerRegistry.register(geminiProvider);
   }
   
   await initializeProviders();
