@@ -60,7 +60,7 @@ export interface LLMProviderRegistry {
   listAvailable(): string[];
 }
 
-export type ProviderName = "openai" | "anthropic" | "gemini" | "xai";
+export type ProviderName = "openai" | "anthropic" | "gemini" | "xai" | "huggingface" | "ollama";
 
 export interface ProviderConfig {
   name: ProviderName;

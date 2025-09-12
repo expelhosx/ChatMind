@@ -8,6 +8,8 @@ import { AnthropicProvider } from "./llm-providers/anthropic-provider";
 import { GeminiProvider } from "./llm-providers/gemini-provider";
 import { XAIProvider } from "./llm-providers/xai-provider";
 import { PerplexityProvider } from "./llm-providers/perplexity-provider";
+import { HuggingFaceProvider } from "./llm-providers/huggingface-provider";
+import { OllamaProvider } from "./llm-providers/ollama-provider";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize LLM providers
@@ -37,6 +39,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const perplexityProvider = new PerplexityProvider();
     providerRegistry.register(perplexityProvider);
   }
+  
+  // Register HuggingFace provider if API key is available
+  if (process.env.HUGGINGFACE_API_KEY) {
+    const huggingfaceProvider = new HuggingFaceProvider();
+    providerRegistry.register(huggingfaceProvider);
+  }
+  
+  // Register Ollama provider (always register, but will only be available if service is running)
+  const ollamaProvider = new OllamaProvider();
+  providerRegistry.register(ollamaProvider);
   
   await initializeProviders();
   
@@ -209,6 +221,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           case "perplexity":
             displayName = "Sonar";
             description = "Pesquisa factual";
+            break;
+          case "huggingface":
+            displayName = "Llama-3.1";
+            description = "Open source poderoso";
+            break;
+          case "ollama":
+            displayName = "Local AI";
+            description = "Execução local privada";
             break;
           default:
             displayName = name.charAt(0).toUpperCase() + name.slice(1);
