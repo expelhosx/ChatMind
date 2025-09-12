@@ -1,0 +1,147 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: hsl(225, 6%, 20%); /* #343541 */
+  --foreground: hsl(210, 20%, 93%); /* #ECECF1 */
+  --card: hsl(225, 6%, 26%); /* #444654 */
+  --card-foreground: hsl(210, 20%, 93%);
+  --popover: hsl(225, 6%, 20%);
+  --popover-foreground: hsl(210, 20%, 93%);
+  --primary: hsl(158, 64%, 37%); /* #10A37F */
+  --primary-foreground: hsl(0, 0%, 100%);
+  --secondary: hsl(161, 60%, 44%); /* #19C37D */
+  --secondary-foreground: hsl(0, 0%, 100%);
+  --muted: hsl(225, 6%, 26%);
+  --muted-foreground: hsl(210, 10%, 71%); /* #B4B4B4 */
+  --accent: hsl(225, 6%, 26%);
+  --accent-foreground: hsl(210, 20%, 93%);
+  --destructive: hsl(356, 90%, 54%);
+  --destructive-foreground: hsl(0, 0%, 100%);
+  --border: hsl(225, 6%, 32%);
+  --input: hsl(225, 6%, 26%);
+  --ring: hsl(158, 64%, 37%);
+  --chat-background: hsl(225, 6%, 26%); /* #444654 */
+  --user-message: hsl(204, 100%, 31%); /* #005C98 */
+  --ai-message: hsl(225, 6%, 26%); /* #444654 */
+  --sidebar-background: hsl(225, 8%, 18%); /* #2F2F2F */
+  --chart-1: hsl(158, 64%, 37%);
+  --chart-2: hsl(159, 100%, 36%);
+  --chart-3: hsl(42, 93%, 56%);
+  --chart-4: hsl(147, 79%, 42%);
+  --chart-5: hsl(341, 75%, 51%);
+  --sidebar: hsl(225, 8%, 18%);
+  --sidebar-foreground: hsl(210, 20%, 93%);
+  --sidebar-primary: hsl(158, 64%, 37%);
+  --sidebar-primary-foreground: hsl(0, 0%, 100%);
+  --sidebar-accent: hsl(225, 6%, 26%);
+  --sidebar-accent-foreground: hsl(210, 20%, 93%);
+  --sidebar-border: hsl(225, 6%, 32%);
+  --sidebar-ring: hsl(158, 64%, 37%);
+  --font-sans: "Inter", "Open Sans", sans-serif;
+  --font-serif: Georgia, serif;
+  --font-mono: Menlo, monospace;
+  --radius: 0.5rem;
+  --shadow-2xs: 0px 2px 0px 0px hsl(158, 64%, 37%, 0);
+  --shadow-xs: 0px 2px 0px 0px hsl(158, 64%, 37%, 0);
+  --shadow-sm: 0px 2px 0px 0px hsl(158, 64%, 37%, 0), 0px 1px 2px -1px hsl(158, 64%, 37%, 0);
+  --shadow: 0px 2px 0px 0px hsl(158, 64%, 37%, 0), 0px 1px 2px -1px hsl(158, 64%, 37%, 0);
+  --shadow-md: 0px 2px 0px 0px hsl(158, 64%, 37%, 0), 0px 2px 4px -1px hsl(158, 64%, 37%, 0);
+  --shadow-lg: 0px 2px 0px 0px hsl(158, 64%, 37%, 0), 0px 4px 6px -1px hsl(158, 64%, 37%, 0);
+  --shadow-xl: 0px 2px 0px 0px hsl(158, 64%, 37%, 0), 0px 8px 10px -1px hsl(158, 64%, 37%, 0);
+  --shadow-2xl: 0px 2px 0px 0px hsl(158, 64%, 37%, 0);
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
+}
+
+.dark {
+  --background: hsl(225, 6%, 20%);
+  --foreground: hsl(210, 20%, 93%);
+  --card: hsl(225, 6%, 26%);
+  --card-foreground: hsl(210, 20%, 93%);
+  --popover: hsl(225, 6%, 20%);
+  --popover-foreground: hsl(210, 20%, 93%);
+  --primary: hsl(158, 64%, 37%);
+  --primary-foreground: hsl(0, 0%, 100%);
+  --secondary: hsl(161, 60%, 44%);
+  --secondary-foreground: hsl(0, 0%, 100%);
+  --muted: hsl(225, 6%, 26%);
+  --muted-foreground: hsl(210, 10%, 71%);
+  --accent: hsl(225, 6%, 26%);
+  --accent-foreground: hsl(210, 20%, 93%);
+  --destructive: hsl(356, 90%, 54%);
+  --destructive-foreground: hsl(0, 0%, 100%);
+  --border: hsl(225, 6%, 32%);
+  --input: hsl(225, 6%, 26%);
+  --ring: hsl(158, 64%, 37%);
+  --sidebar: hsl(225, 8%, 18%);
+  --sidebar-foreground: hsl(210, 20%, 93%);
+  --sidebar-primary: hsl(158, 64%, 37%);
+  --sidebar-primary-foreground: hsl(0, 0%, 100%);
+  --sidebar-accent: hsl(225, 6%, 26%);
+  --sidebar-accent-foreground: hsl(210, 20%, 93%);
+  --sidebar-border: hsl(225, 6%, 32%);
+  --sidebar-ring: hsl(158, 64%, 37%);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+  }
+}
+
+@keyframes typing {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-10px); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.typing-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.typing-dot {
+  width: 8px;
+  height: 8px;
+  background-color: var(--muted-foreground);
+  border-radius: 50%;
+  animation: typing 1.5s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+.message-bubble {
+  max-width: 85%;
+  word-wrap: break-word;
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.conversation-item:hover {
+  background-color: hsl(225, 6%, 28%);
+}
