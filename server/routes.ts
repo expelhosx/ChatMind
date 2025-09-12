@@ -7,6 +7,7 @@ import { OpenAIProvider } from "./llm-providers/openai-provider";
 import { AnthropicProvider } from "./llm-providers/anthropic-provider";
 import { GeminiProvider } from "./llm-providers/gemini-provider";
 import { XAIProvider } from "./llm-providers/xai-provider";
+import { PerplexityProvider } from "./llm-providers/perplexity-provider";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize LLM providers
@@ -29,6 +30,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   if (process.env.XAI_API_KEY) {
     const xaiProvider = new XAIProvider();
     providerRegistry.register(xaiProvider);
+  }
+  
+  // Register Perplexity provider if API key is available
+  if (process.env.PERPLEXITY_API_KEY) {
+    const perplexityProvider = new PerplexityProvider();
+    providerRegistry.register(perplexityProvider);
   }
   
   await initializeProviders();
